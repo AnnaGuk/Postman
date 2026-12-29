@@ -26,6 +26,7 @@
 
       input,
       select,
+      textarea,
       button {
         font: inherit;
         padding: 8px 10px;
@@ -35,6 +36,7 @@
 
       input:focus-visible,
       select:focus-visible,
+      textarea:focus-visible,
       button:focus-visible {
         outline: 2px solid rgb(36, 105, 105);
         outline-offset: 2px;
@@ -126,6 +128,32 @@
         background-color: rgb(245, 245, 220);
         border: 1px solid rgb(128, 128, 128);
         border-radius: 4px;
+      }
+
+      .request-section {
+        margin-top: 20px;
+      }
+
+      .section-header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .section-title {
+        margin: 0;
+        font-size: 16px;
+      }
+
+      .raw-body {
+        display: block;
+        width: 100%;
+        min-height: 140px;
+        margin-top: 8px;
+        resize: vertical;
+        font-family: ui-monospace, Menlo, monospace;
+        font-size: 14px;
+        line-height: 1.5;
       }
 
       .hide {

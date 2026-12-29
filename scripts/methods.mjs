@@ -6,15 +6,20 @@ const parseBody = text => {
   }
 };
 
-export const request = async ({ method, url, body }) => {
-  // fetch does not uppercase "patch" by itself
-  const options = { method: method.toUpperCase() };
+export const request = async ({ method, url, headers, body }) => {
+  const requestHeaders = new Headers(headers);
 
   // Content-Type is only sent with a body, to avoid needless CORS preflights
-  if (body !== undefined) {
-    options.headers = { "Content-Type": "application/json" };
-    options.body = body;
+  if (body !== undefined && !requestHeaders.has("Content-Type")) {
+    requestHeaders.set("Content-Type", "application/json");
   }
+
+  const options = {
+    // fetch does not uppercase "patch" by itself
+    method: method.toUpperCase(),
+    headers: requestHeaders,
+    body
+  };
 
   const startTime = performance.now();
   const response = await fetch(url, options);

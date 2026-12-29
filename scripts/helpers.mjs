@@ -36,6 +36,10 @@ const createHtmlTag = config => {
     tag.type = config.type;
   }
 
+  if (config.value !== undefined) {
+    tag.value = config.value;
+  }
+
   return tag;
 };
 
@@ -55,43 +59,144 @@ const showResults = (result, statusTag, responseBoxTag) => {
       : JSON.stringify(result.data, null, 2);
 };
 
-const handleMethodsChange = (bodyRows, methodSelectTag) => {
-  if (methodsWithoutBody.includes(methodSelectTag.value)) {
-    bodyRows.classList.add("hide");
-  } else {
-    bodyRows.classList.remove("hide");
-  }
-};
-
-const handleButtonRow = event => {
-  const row = event.target.parentElement;
-  addRow(row);
-
-  event.target.removeEventListener("click", handleButtonRow);
-  event.target.addEventListener("click", () => {
-    removeRow(row);
+const createRowHtml = ({ keyName, valueName }) => {
+  const rowTag = createHtmlTag({ classNames: ["post-container"] });
+  const keyInputTag = createHtmlTag({
+    tagName: "input",
+    classNames: ["post"],
+    placeholder: keyName
   });
-  event.target.innerText = "Remove line";
-};
+  const valueInputTag = createHtmlTag({
+    tagName: "input",
+    classNames: ["post"],
+    placeholder: valueName
+  });
 
-const removeRow = row => {
-  row.remove();
-};
-const addRow = row => {
-  row.parentElement.appendChild(createBodyRowHtml());
-};
+  let isLastRow = true;
+  const button = createHtmlTag({
+    tagName: "button",
+    classNames: ["btn-helper"],
+    type: "button",
+    text: "Add next row",
+    event: {
+      type: "click",
+      cb: () => {
+        if (!isLastRow) {
+          rowTag.remove();
+          return;
+        }
 
-const serializeData = bodyRows => {
-  const data = {};
-
-  [...bodyRows.children].forEach(row => {
-    const [keyInput, valueInput] = row.querySelectorAll("input");
-    if (keyInput.value.trim() !== "") {
-      data[keyInput.value] = valueInput.value;
+        isLastRow = false;
+        button.textContent = "Remove line";
+        rowTag.parentElement.appendChild(createRowHtml({ keyName, valueName }));
+      }
     }
   });
 
-  return JSON.stringify(data);
+  rowTag.appendChild(keyInputTag);
+  rowTag.appendChild(valueInputTag);
+  rowTag.appendChild(button);
+
+  return rowTag;
+};
+
+const createRowsHtml = names => {
+  const rowsTag = createHtmlTag({});
+  rowsTag.appendChild(createRowHtml(names));
+  return rowsTag;
+};
+
+// Returns [key, value] pairs, without the rows that have no key
+const readRows = rowsTag =>
+  [...rowsTag.children]
+    .map(row => [...row.querySelectorAll("input")].map(input => input.value))
+    .map(([key, value]) => [key.trim(), value])
+    .filter(([key]) => key !== "");
+
+const createSelectHtml = ({ label, options, onChange }) => {
+  const selectTag = createHtmlTag({
+    tagName: "select",
+    classNames: ["user-select"],
+    label,
+    event: { type: "change", cb: onChange }
+  });
+
+  options.forEach(({ value, text }) => {
+    selectTag.appendChild(createHtmlTag({ tagName: "option", value, text }));
+  });
+
+  return selectTag;
+};
+
+const createSectionHtml = title => {
+  const sectionTag = createHtmlTag({
+    tagName: "section",
+    classNames: ["request-section"]
+  });
+  const headerTag = createHtmlTag({ classNames: ["section-header"] });
+  headerTag.appendChild(
+    createHtmlTag({ tagName: "h2", classNames: ["section-title"], text: title })
+  );
+  sectionTag.appendChild(headerTag);
+
+  return { sectionTag, headerTag };
+};
+
+const createHeadersEditor = () => {
+  const { sectionTag } = createSectionHtml("Headers");
+  const rowsTag = createRowsHtml({
+    keyName: "Header name",
+    valueName: "Header value"
+  });
+  sectionTag.appendChild(rowsTag);
+
+  return { sectionTag, getHeaders: () => readRows(rowsTag) };
+};
+
+const createBodyEditor = () => {
+  const { sectionTag, headerTag } = createSectionHtml("Body");
+  const rowsTag = createRowsHtml({ keyName: "Key", valueName: "Value" });
+  const rawTag = createHtmlTag({
+    tagName: "textarea",
+    classNames: ["raw-body", "hide"],
+    placeholder: '{ "title": "hello", "tags": [1, 2] }',
+    label: "Raw JSON body"
+  });
+  rawTag.spellcheck = false;
+
+  const modeSelectTag = createSelectHtml({
+    label: "Body format",
+    options: [
+      { value: "rows", text: "Key / value" },
+      { value: "raw", text: "Raw JSON" }
+    ],
+    onChange: () => {
+      const isRaw = modeSelectTag.value === "raw";
+      rowsTag.classList.toggle("hide", isRaw);
+      rawTag.classList.toggle("hide", !isRaw);
+    }
+  });
+
+  headerTag.appendChild(modeSelectTag);
+  sectionTag.appendChild(rowsTag);
+  sectionTag.appendChild(rawTag);
+
+  // Throws a SyntaxError when the raw body is not valid JSON
+  const getBody = () => {
+    if (modeSelectTag.value === "rows") {
+      return JSON.stringify(Object.fromEntries(readRows(rowsTag)));
+    }
+
+    if (rawTag.value.trim() === "") {
+      return undefined;
+    }
+
+    // Sent exactly as typed, so large numbers keep their precision
+    JSON.parse(rawTag.value);
+    return rawTag.value;
+  };
+
+  return { sectionTag, getBody, focusRaw: () => rawTag.focus() };
 };
 
 const normalizeUrl = value => {
@@ -113,7 +218,8 @@ const sendRequest = async ({
   buttonSendTag,
   statusTag,
   responseBoxTag,
-  bodyRows
+  headersEditor,
+  bodyEditor
 }) => {
   const url = normalizeUrl(inputTag.value);
   inputTag.value = url;
@@ -126,16 +232,26 @@ const sendRequest = async ({
   }
 
   const method = methodSelectTag.value;
-  const body = methodsWithoutBody.includes(method)
-    ? undefined
-    : serializeData(bodyRows);
+  const headers = headersEditor.getHeaders();
+  let body;
+
+  if (!methodsWithoutBody.includes(method)) {
+    try {
+      body = bodyEditor.getBody();
+    } catch (error) {
+      showStatus(statusTag, "The body is not valid JSON", true);
+      responseBoxTag.textContent = error.message;
+      bodyEditor.focusRaw();
+      return;
+    }
+  }
 
   buttonSendTag.disabled = true;
   showStatus(statusTag, "Sending...", false);
   responseBoxTag.textContent = "";
 
   try {
-    const result = await request({ method, url, body });
+    const result = await request({ method, url, headers, body });
     showResults(result, statusTag, responseBoxTag);
   } catch (error) {
     showStatus(statusTag, "Request failed", true);
@@ -145,62 +261,25 @@ const sendRequest = async ({
   }
 };
 
-const createBodyRowHtml = () => {
-  const rowTag = createHtmlTag({ classNames: ["post-container"] });
-  const keyInputTag = createHtmlTag({
-    tagName: "input",
-    classNames: ["post"],
-    placeholder: "Key"
-  });
-  const valueInputTag = createHtmlTag({
-    tagName: "input",
-    classNames: ["post"],
-    placeholder: "Value"
-  });
-
-  const button = createHtmlTag({
-    tagName: "button",
-    classNames: ["btn-helper"],
-    type: "button",
-    text: "Add next row",
-    event: {
-      type: "click",
-      cb: handleButtonRow
-    }
-  });
-
-  rowTag.appendChild(keyInputTag);
-  rowTag.appendChild(valueInputTag);
-  rowTag.appendChild(button);
-
-  return rowTag;
-};
-
 export const createPostmanAppGui = config => {
   const wrapperTag = createHtmlTag({ tagName: "main" });
 
-  const bodyRows = createHtmlTag({ classNames: ["hide"] });
+  const headersEditor = createHeadersEditor();
+  const bodyEditor = createBodyEditor();
+
   const requestRowTag = createHtmlTag({ classNames: ["box-form"] });
-  const methodSelectTag = createHtmlTag({
-    tagName: "select",
-    classNames: ["user-select"],
+  const methodSelectTag = createSelectHtml({
     label: "Request method",
-    event: {
-      type: "change",
-      cb: () => {
-        handleMethodsChange(bodyRows, methodSelectTag);
-      }
-    }
+    options: config.methods.map(method => ({ value: method, text: method })),
+    onChange: () => updateBodyVisibility()
   });
-  config.methods.forEach(method => {
-    const methodTag = createHtmlTag({
-      tagName: "option",
-      classNames: ["user-option"],
-      text: method,
-      value: method
-    });
-    methodSelectTag.appendChild(methodTag);
-  });
+  const updateBodyVisibility = () => {
+    bodyEditor.sectionTag.classList.toggle(
+      "hide",
+      methodsWithoutBody.includes(methodSelectTag.value)
+    );
+  };
+  updateBodyVisibility();
   requestRowTag.appendChild(methodSelectTag);
 
   const inputTag = createHtmlTag({
@@ -227,9 +306,6 @@ export const createPostmanAppGui = config => {
   });
   requestRowTag.appendChild(buttonSendTag);
 
-  const rowTag = createBodyRowHtml({});
-  bodyRows.appendChild(rowTag);
-
   const formTag = createHtmlTag({
     tagName: "form",
     event: {
@@ -242,13 +318,15 @@ export const createPostmanAppGui = config => {
           buttonSendTag,
           statusTag,
           responseBoxTag,
-          bodyRows
+          headersEditor,
+          bodyEditor
         });
       }
     }
   });
   formTag.appendChild(requestRowTag);
-  formTag.appendChild(bodyRows);
+  formTag.appendChild(headersEditor.sectionTag);
+  formTag.appendChild(bodyEditor.sectionTag);
   wrapperTag.appendChild(formTag);
 
   wrapperTag.appendChild(statusTag);
