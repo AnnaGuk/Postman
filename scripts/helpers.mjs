@@ -25,7 +25,15 @@ const createHtmlTag = config => {
 
   if (config.placeholder !== undefined) {
     tag.placeholder = config.placeholder;
-    tag.setAttribute("aria-label", config.label || config.placeholder);
+  }
+
+  const label = config.label || config.placeholder;
+  if (label !== undefined) {
+    tag.setAttribute("aria-label", label);
+  }
+
+  if (config.type !== undefined) {
+    tag.type = config.type;
   }
 
   return tag;
@@ -86,6 +94,19 @@ const serializeData = bodyRows => {
   return JSON.stringify(data);
 };
 
+const normalizeUrl = value => {
+  const url = value.trim();
+  const hasScheme = /^[a-z][a-z\d+.-]*:\/\//i.test(url);
+
+  // paths like /posts stay relative to the current page
+  if (url === "" || hasScheme || url.startsWith("/")) {
+    return url;
+  }
+
+  const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])([:/?#]|$)/i.test(url);
+  return `${isLocal ? "http" : "https"}://${url}`;
+};
+
 const sendRequest = async ({
   methodSelectTag,
   inputTag,
@@ -94,7 +115,13 @@ const sendRequest = async ({
   responseBoxTag,
   bodyRows
 }) => {
-  if (inputTag.value === "") {
+  const url = normalizeUrl(inputTag.value);
+  inputTag.value = url;
+
+  if (url === "") {
+    showStatus(statusTag, "Enter a URL first", true);
+    responseBoxTag.textContent = "";
+    inputTag.focus();
     return;
   }
 
@@ -108,7 +135,7 @@ const sendRequest = async ({
   responseBoxTag.textContent = "";
 
   try {
-    const result = await request({ method, url: inputTag.value, body });
+    const result = await request({ method, url, body });
     showResults(result, statusTag, responseBoxTag);
   } catch (error) {
     showStatus(statusTag, "Request failed", true);
@@ -134,6 +161,7 @@ const createBodyRowHtml = () => {
   const button = createHtmlTag({
     tagName: "button",
     classNames: ["btn-helper"],
+    type: "button",
     text: "Add next row",
     event: {
       type: "click",
@@ -152,13 +180,11 @@ export const createPostmanAppGui = config => {
   const wrapperTag = createHtmlTag({ tagName: "main" });
 
   const bodyRows = createHtmlTag({ classNames: ["hide"] });
-  const formTag = createHtmlTag({
-    tagName: "section",
-    classNames: ["box-form"]
-  });
+  const requestRowTag = createHtmlTag({ classNames: ["box-form"] });
   const methodSelectTag = createHtmlTag({
     tagName: "select",
     classNames: ["user-select"],
+    label: "Request method",
     event: {
       type: "change",
       cb: () => {
@@ -175,7 +201,7 @@ export const createPostmanAppGui = config => {
     });
     methodSelectTag.appendChild(methodTag);
   });
-  formTag.appendChild(methodSelectTag);
+  requestRowTag.appendChild(methodSelectTag);
 
   const inputTag = createHtmlTag({
     tagName: "input",
@@ -183,7 +209,7 @@ export const createPostmanAppGui = config => {
     placeholder: "https://api.example.com/posts",
     label: "Request URL"
   });
-  formTag.appendChild(inputTag);
+  requestRowTag.appendChild(inputTag);
 
   const statusTag = createHtmlTag({ classNames: ["status"] });
   statusTag.setAttribute("role", "status");
@@ -196,10 +222,20 @@ export const createPostmanAppGui = config => {
   const buttonSendTag = createHtmlTag({
     tagName: "button",
     classNames: ["btn-send"],
-    text: "Send Request",
+    type: "submit",
+    text: "Send Request"
+  });
+  requestRowTag.appendChild(buttonSendTag);
+
+  const rowTag = createBodyRowHtml({});
+  bodyRows.appendChild(rowTag);
+
+  const formTag = createHtmlTag({
+    tagName: "form",
     event: {
-      type: "click",
-      cb: () => {
+      type: "submit",
+      cb: event => {
+        event.preventDefault();
         sendRequest({
           methodSelectTag,
           inputTag,
@@ -211,12 +247,9 @@ export const createPostmanAppGui = config => {
       }
     }
   });
-  formTag.appendChild(buttonSendTag);
+  formTag.appendChild(requestRowTag);
+  formTag.appendChild(bodyRows);
   wrapperTag.appendChild(formTag);
-
-  const rowTag = createBodyRowHtml({});
-  bodyRows.appendChild(rowTag);
-  wrapperTag.appendChild(bodyRows);
 
   wrapperTag.appendChild(statusTag);
   wrapperTag.appendChild(responseBoxTag);
