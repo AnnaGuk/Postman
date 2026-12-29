@@ -1,10 +1,6 @@
-import {
-  getMethod,
-  postMethod,
-  putMethod,
-  patchMethod,
-  deleteMethod
-} from "./methods.mjs";
+import { request } from "./methods.mjs";
+
+const methodsWithoutBody = ["get", "delete"];
 
 const createHtmlTag = config => {
   const tagName = config.tagName !== undefined ? config.tagName : "div";
@@ -27,16 +23,32 @@ const createHtmlTag = config => {
     tag.id = config.id;
   }
 
+  if (config.placeholder !== undefined) {
+    tag.placeholder = config.placeholder;
+    tag.setAttribute("aria-label", config.label || config.placeholder);
+  }
+
   return tag;
 };
 
-const showResults = (results, responseBoxTag) => {
-  console.log(results);
-  responseBoxTag.innerHTML = JSON.stringify(results, null, 2);
+const showStatus = (statusTag, text, isError) => {
+  statusTag.textContent = text;
+  statusTag.classList.toggle("status-error", isError);
+};
+
+const showResults = (result, statusTag, responseBoxTag) => {
+  const status = `${result.status} ${result.statusText}`.trim();
+  showStatus(statusTag, `${status} - ${result.time} ms`, !result.ok);
+
+  // textContent, so that HTML in a response is never executed
+  responseBoxTag.textContent =
+    typeof result.data === "string"
+      ? result.data
+      : JSON.stringify(result.data, null, 2);
 };
 
 const handleMethodsChange = (bodyRows, methodSelectTag) => {
-  if (methodSelectTag.value === "get" || methodSelectTag.value === "delete") {
+  if (methodsWithoutBody.includes(methodSelectTag.value)) {
     bodyRows.classList.add("hide");
   } else {
     bodyRows.classList.remove("hide");
@@ -62,63 +74,61 @@ const addRow = row => {
 };
 
 const serializeData = bodyRows => {
-  const inputsArr = [...bodyRows.querySelectorAll("input")];
-  const inputsVal = inputsArr.map(input => input.value);
-
   const data = {};
 
-  inputsVal.forEach((input, idx, arr) => {
-    if (idx % 2 === 0) {
-      data[input] = arr[idx + 1];
+  [...bodyRows.children].forEach(row => {
+    const [keyInput, valueInput] = row.querySelectorAll("input");
+    if (keyInput.value.trim() !== "") {
+      data[keyInput.value] = valueInput.value;
     }
   });
 
   return JSON.stringify(data);
 };
 
-const sendRequest = (methodSelectTag, inputTag, responseBoxTag, bodyRows) => {
+const sendRequest = async ({
+  methodSelectTag,
+  inputTag,
+  buttonSendTag,
+  statusTag,
+  responseBoxTag,
+  bodyRows
+}) => {
   if (inputTag.value === "") {
-    return false;
+    return;
   }
 
-  switch (methodSelectTag.value) {
-    case "get":
-      getMethod(inputTag.value).then(response =>
-        showResults(response, responseBoxTag)
-      );
-      break;
-    case "post":
-      const dataPost = serializeData(bodyRows);
-      postMethod(inputTag.value, dataPost).then(response =>
-        showResults(response, responseBoxTag)
-      );
-      break;
-    case "put":
-      const dataPut = serializeData(bodyRows);
-      putMethod(inputTag.value, dataPut).then(response =>
-        showResults(response, responseBoxTag)
-      );
-      break;
-    case "patch":
-      const dataPatch = serializeData(bodyRows);
-      patchMethod(inputTag.value, dataPatch).then(response =>
-        showResults(response, responseBoxTag)
-      );
-      break;
-    case "delete":
-      deleteMethod(inputTag.value).then(response =>
-        showResults(response, responseBoxTag)
-      );
-      break;
+  const method = methodSelectTag.value;
+  const body = methodsWithoutBody.includes(method)
+    ? undefined
+    : serializeData(bodyRows);
+
+  buttonSendTag.disabled = true;
+  showStatus(statusTag, "Sending...", false);
+  responseBoxTag.textContent = "";
+
+  try {
+    const result = await request({ method, url: inputTag.value, body });
+    showResults(result, statusTag, responseBoxTag);
+  } catch (error) {
+    showStatus(statusTag, "Request failed", true);
+    responseBoxTag.textContent = `${error.message}\n\nCheck the URL and your connection. The API may also not allow requests from browsers (CORS).`;
+  } finally {
+    buttonSendTag.disabled = false;
   }
 };
 
 const createBodyRowHtml = () => {
   const rowTag = createHtmlTag({ classNames: ["post-container"] });
-  const keyInputTag = createHtmlTag({ tagName: "input", classNames: ["post"] });
+  const keyInputTag = createHtmlTag({
+    tagName: "input",
+    classNames: ["post"],
+    placeholder: "Key"
+  });
   const valueInputTag = createHtmlTag({
     tagName: "input",
-    classNames: ["post"]
+    classNames: ["post"],
+    placeholder: "Value"
   });
 
   const button = createHtmlTag({
@@ -167,8 +177,16 @@ export const createPostmanAppGui = config => {
   });
   formTag.appendChild(methodSelectTag);
 
-  const inputTag = createHtmlTag({ tagName: "input", id: "source" });
+  const inputTag = createHtmlTag({
+    tagName: "input",
+    id: "source",
+    placeholder: "https://api.example.com/posts",
+    label: "Request URL"
+  });
   formTag.appendChild(inputTag);
+
+  const statusTag = createHtmlTag({ classNames: ["status"] });
+  statusTag.setAttribute("role", "status");
 
   const responseBoxTag = createHtmlTag({
     tagName: "pre",
@@ -182,7 +200,14 @@ export const createPostmanAppGui = config => {
     event: {
       type: "click",
       cb: () => {
-        sendRequest(methodSelectTag, inputTag, responseBoxTag, bodyRows);
+        sendRequest({
+          methodSelectTag,
+          inputTag,
+          buttonSendTag,
+          statusTag,
+          responseBoxTag,
+          bodyRows
+        });
       }
     }
   });
@@ -193,6 +218,7 @@ export const createPostmanAppGui = config => {
   bodyRows.appendChild(rowTag);
   wrapperTag.appendChild(bodyRows);
 
+  wrapperTag.appendChild(statusTag);
   wrapperTag.appendChild(responseBoxTag);
 
   return wrapperTag;

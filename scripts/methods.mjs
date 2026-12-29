@@ -1,38 +1,30 @@
-export const getMethod = async url => {
-  return await fetch(url, {
-    method: "GET",
-    headers: { "Content-Type": "application/json" }
-  }).then(response => response.json());
+const parseBody = text => {
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    return text;
+  }
 };
 
-export const postMethod = async (url, body) => {
-  console.log(body);
-  return await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body
-  }).then(response => response.json());
-};
+export const request = async ({ method, url, body }) => {
+  // fetch does not uppercase "patch" by itself
+  const options = { method: method.toUpperCase() };
 
-export const putMethod = async (url, body) => {
-  return await fetch(url, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body
-  }).then(response => response.json());
-};
+  // Content-Type is only sent with a body, to avoid needless CORS preflights
+  if (body !== undefined) {
+    options.headers = { "Content-Type": "application/json" };
+    options.body = body;
+  }
 
-export const patchMethod = async (url, body) => {
-  return await fetch(url, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body
-  }).then(response => response.json());
-};
+  const startTime = performance.now();
+  const response = await fetch(url, options);
+  const text = await response.text();
 
-export const deleteMethod = async url => {
-  return await fetch(url, {
-    method: "DELETE",
-    headers: { "Content-Type": "application/json" }
-  }).then(response => response.json());
+  return {
+    ok: response.ok,
+    status: response.status,
+    statusText: response.statusText,
+    time: Math.round(performance.now() - startTime),
+    data: parseBody(text)
+  };
 };

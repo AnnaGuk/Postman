@@ -4,88 +4,132 @@
     <meta charset="UTF-8" />
     <meta
       name="viewport"
-      content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0"
+      content="width=device-width, initial-scale=1.0"
     />
     <meta http-equiv="X-UA-Compatible" content="ie=edge" />
     <style>
-      .hide {
-        display: none;
-      }
-
-      .box-response {
-        width: 100%;
-        max-width: 700px;
-        margin: 20px 0px;
-        padding: 20px;
-        background-color: rgb(245, 245, 220);
-        border: 1px solid rgb(128, 128, 128);
-        border-radius: 4px;
+      * {
         box-sizing: border-box;
-        min-height: 200px;
       }
 
-      .user-select {
-        background-color: rgb(36, 105, 105);
-        border: 1px solid rgb(36, 105, 105);
-        color: rgb(255, 255, 255);
-        border-radius: 4px;
-        padding: 4px 2px;
-        text-transform: uppercase;
+      body {
+        margin: 0;
+        padding: 24px 16px;
+        font-family: system-ui, sans-serif;
+        color: rgb(40, 40, 40);
       }
 
-      .user-select:hover {
-        background-color: rgb(255, 255, 255);
-        color: rgb(16, 65, 65);
+      main {
+        max-width: 900px;
+        margin: 0 auto;
       }
 
-      #source {
-        border-radius: 4px;
-        border: 1px solid rgb(36, 105, 105);
-        padding: 5px;
+      input,
+      select,
+      button {
+        font: inherit;
+        padding: 8px 10px;
         border: 1px solid rgb(128, 128, 128);
-        margin: 5px;
-        min-width: 400px;
-      }
-
-      .btn-send {
-        border: 1px solid rgb(36, 105, 105);
-        background-color: rgb(36, 105, 105);
-        color: rgb(255, 255, 255);
         border-radius: 4px;
-        padding: 5px;
-        cursor: pointer;
       }
 
-      .btn-send:hover {
-        background-color: rgb(245, 245, 220);
-        color: rgb(16, 65, 65);
+      input:focus-visible,
+      select:focus-visible,
+      button:focus-visible {
+        outline: 2px solid rgb(36, 105, 105);
+        outline-offset: 2px;
+      }
+
+      .box-form,
+      .post-container {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
       }
 
       .post-container {
-        margin: 5px;
+        margin-top: 8px;
+      }
+
+      #source {
+        flex: 1 1 240px;
+        min-width: 0;
       }
 
       .post {
-        border-radius: 4px;
-        border: 1px solid rgb(128, 128, 128);
-        margin: 5px;
-        padding: 5px;
+        flex: 1 1 140px;
+        min-width: 0;
+      }
+
+      .user-select,
+      .btn-send {
+        background-color: rgb(36, 105, 105);
+        border-color: rgb(36, 105, 105);
+        color: rgb(255, 255, 255);
+        cursor: pointer;
+      }
+
+      .user-select {
+        appearance: none;
+        -webkit-appearance: none;
+        padding-right: 34px;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='white' stroke-width='2'%3E%3Cpath d='M1 1l5 5 5-5'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 12px center;
+        text-transform: uppercase;
+      }
+
+      .user-select:hover,
+      .btn-send:hover:enabled {
+        background-color: rgb(16, 65, 65);
+      }
+
+      .btn-send:disabled {
+        opacity: 0.6;
+        cursor: default;
       }
 
       .btn-helper {
-        border-radius: 4px;
-        padding: 5px;
-        cursor: pointer;
-        margin: 2px 1px;
-        background-color: rgb(160, 90, 63);
-        color: rgb(255, 255, 255);
-        border: 1px solid rgb(163, 106, 84);
+        min-width: 130px;
+        background-color: rgb(255, 255, 255);
+        border-color: rgb(160, 90, 63);
+        color: rgb(160, 90, 63);
         cursor: pointer;
       }
 
       .btn-helper:hover {
-        background-color: rgb(255, 255, 255);
-        color: rgb(160, 90, 63);
+        background-color: rgb(160, 90, 63);
+        color: rgb(255, 255, 255);
+      }
+
+      .status {
+        min-height: 24px;
+        margin-top: 20px;
+        font-weight: 600;
+        color: rgb(36, 105, 105);
+      }
+
+      .status-error {
+        color: rgb(176, 32, 32);
+      }
+
+      .box-response {
+        min-height: 200px;
+        max-height: 70vh;
+        margin: 8px 0 0;
+        padding: 16px;
+        overflow: auto;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        font-size: 14px;
+        line-height: 1.5;
+        background-color: rgb(245, 245, 220);
+        border: 1px solid rgb(128, 128, 128);
+        border-radius: 4px;
+      }
+
+      .hide {
+        display: none;
       }
     </style>
     <script src="app.mjs" type="module" defer async></script>
